@@ -1,0 +1,355 @@
+---
+title: "PSTAT 175 Homework 2"
+author: "Taylor MacKenzie"
+date: "2025-10-25"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Answer the following True or False questions:
+
+## (a) The life table estimate decreases at each event time and remains constant between events.
+
+- False, this is the description of the Kaplan-Meier estimate and not the life table estimate. The life table estimate decreases at the boundaries of the chosen time intervals, while the KM estimate decreases at the distinct observed event times.
+
+## (b) The Kaplan-Meier estimate decreases at each event time and remains constant between events.
+
+- True, the graph is reminiscent of steps or a staircase with decreases at each event time and a constant slope between events. 
+
+## (c) The variance of the Kaplan-Meier estimator can be estimated using Greenwood's formula.
+
+- True, the variance of the Kaplan-Meier estimator can be estimated using Greenwood's formula.
+
+## (d) A wide confidence band around a Kaplan-Meier curve indicates smaller uncertainty in survival estimates.
+
+- False, a wide confidence band around a KM curve indicates a greater uncertainty in the survival estimates. 
+
+## (e) The last observed event determines the maximum time for which the Kaplan-Meier curve is defined. 
+
+- False, the maximum time for which the KM curve is defined is determined by the last observed time point. This can be the time of an event or the time of a censored observation. 
+
+## (f) The median survival time is the time when the Kaplan-Meier survival curve crosses 0.5.
+
+- True, the median survival time is the time when a horizontal line at survival probability of 0.5 intersects the KM curve. 
+
+## (g) Comparing Kaplan-Meier curves visually is sufficient to conclude statistically significant differences between groups. 
+
+- False, comparing KM curves visually is not sufficient to conclude statistical significance.
+
+## (h) The log-rank test compares survival distributions between two or more groups. 
+
+- True, the log-rank test does compare survival distributions between two or more groups.
+
+## (i) The log-rank test compares survival functions between groups by comparing observed and expected numbers of events over time.
+
+- True, the log-rank test does compare survival functions between groups by comparing observed and expected numbers of events over time. 
+
+## (j) A large p-value from a log-rank test indicates strong evidence that the survival curves are different. 
+
+- False, a large p-value from a log-rank test indicates strong evidence that the survival curves are not different, as it favors the null hypothesis in that case. A small p-value on the other hand, does suggest strong evidence that the curves are different. 
+
+# 2. Write a discussion comparing the life table and Kaplan-Meier estimates, focusing on their differences in estimating survival probabilities and handling censored observations.
+
+- The main difference when comparing the life table and Kaplan-Meier estimates is that the life table method involves grouping the data into fixed time intervals whereas the Kaplan-Meier estimator uses the exact times of events to calculate survival probabilities. In other words, the life table uses grouped time intervals (dividing the observation period), and assumes uniform censoring within each which leads to the estimate being less precise. The Kaplan-Meier estimate, however, uses exact event times and handles censoring at specific times which leads to more accurate estimates and is why it is so widely used. The life-table method simplifies the calculations but that simplification comes with a loss of precision, with that loss being amplified when the sample size is small or events are unevenly distributed over time. The Kaplan-Meier estimate is much more precise and flexible when it comes to the survival function, especially when the event times are vary or the sample is of moderate size. Lastly, when it comes to censoring for the Kaplan-Meier method, the KM estimate removes individuals from the risk at their censoring time while having them not contribute to the numerator, accounting for the exact timing of events and censoring. The life-table method, as said previously but said again to reiterate, assumes that censored observations occur uniformly throughout the interval. 
+
+
+
+
+
+# 3. Using the same or similar simulation setting as the first assignment, perform the following tasks:
+
+## (a) Estimation of Mean and Median: Use the Kaplan-Meier estimator to compute the mean and median survival times based on the simulated data. Compare these estimates with the naive estimates obtained from the observed times without accounting for censoring, and illustrate how the Kaplan-Meier approach reduces bias in the estimates.
+
+```{r}
+library(survival)
+library(KMsurv)
+library(tidyverse)
+set.seed(123)
+
+n <- 100
+lambda <- 0.1
+true_time <- rexp(n, rate = lambda)
+censor_time <- runif(n, 0, 12)
+time <- pmin(true_time, censor_time)
+status <- as.numeric(true_time <= censor_time)
+
+dat <- data.frame(time, status)
+
+# KM Estimation
+km_fit <- survfit(Surv(time, status) ~ 1,
+                  type = "kaplan-meier",
+                  conf.type = "log-log")
+
+# Extracting the mean and median
+km_summary <- summary(km_fit)
+times <- c(0, km_summary$time)
+surv <- c(1, km_summary$surv)
+km_mean <- sum(diff(times) * head(surv, -1))
+km_median <- summary(km_fit)$table["median"]
+# had to use alternative way to account for the value of KM Mean outputting "NA"
+
+# Naive estimates, ignoring censoring 
+naive_mean <- mean(time)
+naive_median <- median(time) 
+
+# True population values 
+true_mean <- 1/lambda
+true_median <- log(2)/lambda
+
+# Combining all results into a table
+results <- data.frame(
+  Estimate = c("Naive mean (observed times)",
+               "KM Mean (restricted)",
+               "True mean",
+               "Naive median (observed times)",
+               "KM Median",
+               "True median"),
+  Value = c(naive_mean, km_mean, true_mean,
+            naive_median, km_median, true_median)
+)
+
+print(results)
+```
+
+
+## (b) Visualization: For a single simulated dataset, construct plots of the life table estimate and the Kaplan-Meier estimate of the survival function. Include confidence intervals on the Kaplan-Meier curve to visualize the uncertainty in the estimated survival probabilities.
+
+```{r}
+plot(km_fit, conf.int = TRUE, lwd = 2, col = "blue",
+     xlab = "Time", ylab = "Survival Probability",
+     main = "Kaplan-Meier Estimate with 95% CI")
+grid()
+
+tis <- seq(0, 12, by = 2)
+nini <- nrow(dat)
+nlost <- filter(dat, status==0) %>%
+  mutate(bin = cut(time, tis, right=F)) %>%
+  count(bin)
+nevent <- filter(dat, status==1) %>% 
+  mutate(bin = cut(time, tis, right=F)) %>%
+  count(bin)
+
+(lt = lifetab(tis, nini, c(0,1,3,3,2,3,2), c(3,4,4,1,0,0,0)))
+```
+
+
+## (c) Comparison and Interpretation: Compare the survival curves obtained from the life table and Kaplan-Meier methods. Discuss how the Kaplan-Meier method provides a more precise estimate of the survival function. 
+
+```{r}
+plot(km_fit, conf.int = TRUE, lwd = 2, col = "blue",
+     xlab = "Time", ylab = "Survival Probability",
+     main = "Kaplan-Meier Estimate with 95% CI")
+grid()
+
+lt_surv <- c(1, lt$surv)
+lt_time <- tis[1:length(lt_surv)]
+lines(lt_time, lt_surv, type="s", col="red", lwd=2, lty=2)
+legend("topright",
+       legend = c("Kaplan-Meier (95% CI)", "Life Table"),
+       col=c("blue", "red"), lty = c(1,2), lwd=2, bty="n")
+```
+
+The KM curve provides a stepwise estimate of the survival function that changes at each individual event time, allowing it to record small, exact drops in survival whenever an event occurs. The blue dashed lines are the 95% confidence intervals, which show the uncertainty in the estimate. The Life Table estimate represented by the red dashed line groups the survival times into fixed intervals where within each, all events are assumed to occur at the same point, which explains the piecewise curve we get as a result. The life table curve appears smoother but slightly overestimates survival in early intervals when events occur unevenly within them. The KM estimator provides a more precise and unbiased estimate of the survival function because of how it uses exact event times, adjusts the risk at every observed failure, and produces a narrower confidence interval in places with sufficient events, showing a greater level of precision in those estimates. The KM curve better represents the underlying survival dynamics in the sample while the life table is a more simple approximation or summary that is useful for large groups or when only grouped data is available. 
+
+# 4. A study measured the survival times of 10 subjects as follows:
+
+7.2+  6.0 14.0  1.0 1.0 4.0 4.0 2.0 11.3+ 1.0
+
+## (a) Set intervals as I_j = [a_(j-1), a_j), with a_j = 2j for j = 1,2,3,4,5, a_0 = 0, and a_6 = infinity. Complete the table for the life table computation and plot the estimate.
+
+```{r}
+time <- c(7.2, 6.0, 14.0, 1.0, 1.0, 4.0, 4.0, 2.0, 11.3, 1.0)
+status <- c(0, 1, 1, 1, 1, 1, 1, 1, 0, 1)
+nini <- length(time)
+
+tis <- c(0, 2, 4, 6, 8, 10, Inf)
+
+number_at_start <- rep(NA, length(tis)-1)
+for (i in 1:(length(tis)-1)) {
+  number_at_start[i] <- sum(time > tis[i])
+}
+
+number_of_censored <- rep(NA, length(tis)-1)
+for (i in 1:(length(tis)-1)) {
+  number_of_censored[i] <- sum(status==0 & time >= tis[i] & time < tis[i+1])
+}
+
+number_at_risk <- number_at_start - (number_of_censored / 2)
+
+number_of_events <- rep(NA, length(tis)-1)
+for (i in 1:(length(tis)-1)) {
+  number_of_events[i] <- sum(status==1 & time >= tis[i] & time < tis[i+1])
+}
+
+cond_surv <- 1 - number_of_events / number_at_risk
+
+surv <- cumprod(cond_surv)
+surv_tab <- c(1, surv)
+
+pdf <- rep(NA, length(surv_tab)-1)
+for (i in 1:(length(surv_tab)-1)) {
+  pdf[i] <- (surv_tab[i] - surv_tab[i+1]) / (tis[i+1] - tis[i])
+}
+
+hazard <- rep(NA, length(pdf))
+for (i in 1:length(pdf)) {
+  hazard[i] <- (2 * pdf[i]) / (surv_tab[i] + surv_tab[i+1])
+}
+
+life_table <- data.frame(
+  interval = paste0("[", tis[-length(tis)], ",", tis[-1], ")"),
+  n_start = number_at_start,
+  n_lost = number_of_censored,
+  n_risk = round(number_at_risk, 2),
+  n_event = number_of_events,
+  cond_surv = round(cond_surv, 4),
+  surv = round(surv, 4),
+  pdf = round(pdf, 5),
+  hazard = round(hazard, 5)
+)
+
+print(life_table)
+
+# plot the estimate
+midpoints <- (tis[-1] + tis[-length(tis)]) / 2
+plot(midpoints, surv, type = "s", ylim = c(0,1),
+     xlab = "Time", ylab = "Estimated Survival",
+     main = "Life Table Survival Estimate")
+grid()
+
+```
+
+
+## (b) Complete the following table for the Kaplan-Meier survival function estimate and plot the estimate.
+
+```{r}
+km <- survfit(Surv(time, status) ~ 1)
+summary(km)
+
+plot(km, xlab = "Time", ylab = "Survival Probability", main = "Kaplan-Meier Survival Estimate", conf.int = FALSE)
+grid()
+```
+
+
+# 5. Consider the breast cancer dataset btrial from the KMsurv package. 
+
+## (a) Focus on the immunoperoxidase-negative group:
+  i. Compute and plot the life table estimate of the survival function, using an appropriate choice of time intervals.
+  ii. Compute and plot the Kaplan-Meier estimate of the survival function, including 95% confidence intervals. 
+  iii. Estimate the median survival time with a 95% confidence interval. 
+  iv. Estimate the survival probability at time t = 100, S(100), with a 95% confidence interval. 
+
+```{r}
+data(btrial)
+head(btrial)
+
+
+bt_neg <- subset(btrial, im == 1) #focusing immunoperoxidase-negative group
+
+#life-table estimate 
+range(bt_neg$time)
+bt_neg$time <- as.numeric(bt_neg$time)
+tis <- c(0, 25, 50, 75, 100, 125, 150, 175, 200) #choose bins of 100 time units
+
+#count number at risk at start of each interval
+number_at_start <- rep(NA, length(tis)-1)
+for (i in 1:(length(tis)-1)) {
+  number_at_start[i] <- sum(bt_neg$time > tis[i])
+}
+
+#count number censored in each interval
+number_of_censored <- rep(NA, length(tis)-1)
+for (i in 1:(length(tis)-1)) {
+  number_of_censored[i] <- sum(bt_neg$death == 0 &
+                               bt_neg$time >= tis[i] &
+                               bt_neg$time < tis[i+1])
+}
+
+#number at risk
+number_at_risk <- number_at_start - (number_of_censored / 2)
+
+#number of events per interval
+number_of_events <- rep(NA, length(tis)-1)
+for (i in 1:(length(tis)-1)) {
+  number_of_events[i] <- sum(bt_neg$death == 1 &
+                             bt_neg$time >= tis[i] &
+                             bt_neg$time < tis[i+1])
+}
+
+#conditional survival
+cond_surv <- 1 - number_of_events / number_at_risk
+
+#cumulative survival
+surv <- cumprod(cond_surv)
+surv_tab <- c(1, surv)
+
+#life-table plot
+plot(tis, surv_tab, type = "s", ylim = c(0,1),
+     xlab = "Time", ylab = "Survival probability",
+     main = "Life-table estimate (immunoperoxidase-negative)")
+grid()
+
+#Kaplan–Meier estimate 
+km <- survfit(Surv(time, death==1) ~ 1, data = bt_neg)
+
+plot(km, xlab = "Time", ylab = "Survival probability",
+     main = "Kaplan–Meier (immunoperoxidase-negative)",
+     conf.int = TRUE)
+grid()
+
+summary(km)
+
+#Median survival time with 95% CI 
+quantile(km, probs = 0.5)
+
+#Survival probability at t = 100 
+summary(km, times = 100)
+
+
+```
+
+  
+## (b) Using the full dataset, compare the survival curves between the immunoperoxidase-positive and immunoperoxidase-negative groups. Present your conclusions by clearly stating the hypothesis, the testing method, the test statistic, the null distribution, the p-value, and your interpretation of the results in the context of this dataset. 
+
+- $H_0: S_1(t) = S_2(t)$ for all t. There is no difference in survival between the immunoperoxidase-negative and positive groups.
+
+- $H_A: S_1(t) \neq S_2(t)$ for some t. At least one group survives longer (or shorter) over time. 
+
+## Use the log-rank test (comparing the observed and expected number of deaths in each group at each event time under null)
+
+```{r}
+#KM curves for both groups
+km_groups <- survfit(Surv(time, death==1) ~ im, data=btrial)
+
+plot(km_groups, col = c("blue", "red"), lwd = 2, conf.int = FALSE, 
+     xlab = "Time", ylab = "Survival Probability",
+     main = "Kaplan-Meier Survival Curves by Immunoperoxidase Status")
+legend("topright", legend = c("Negative (im=1)", "Positive (im=2)"), 
+       col = c("blue", "red"), lwd = 2)
+
+#Log-rank test
+logrank <- survdiff(Surv(time, death==1) ~ im, data=btrial)
+logrank
+
+#Take out test stat and p-value
+chisq_stat <- logrank$chisq
+p_value <- 1 - pchisq(chisq_stat, df = 1)
+cat("Chi-square =", round(chisq_stat, 3), "p-value =", round(p_value, 4), "\n")
+
+```
+
+Since our p-value is less than $\alpha=0.05$, we reject the null hypothesis $H_0$, and conclude that there is a statistically significant difference in survival between the immunoperoxidase-negative and positive groups, meaning that the immunoperoxidase status is significantly associated with survival. The Kaplan-Meier curves for positive and negative groups do not show similar patterns over time, indicating that immunoperoxidase staining is associated with better or worse survival in this dataset. 
+
+
+
+
+
+
+
+
+
+
+

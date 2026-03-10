@@ -1,0 +1,205 @@
+---
+title: "PSTAT 175 Homework 4"
+author: "Taylor MacKenzie"
+date: "2025-12-07"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# 1.) For each of teh following statements, indicate True or False and give a concise explanation to justify your response 
+
+- a) Censored observations are discarded from the estimation of the AFT model.
+
+False, censored observations contribute the survival term $S(T_i)$ to the likelihood and are used in estimation, not discarded. 
+
+- b) The AFT model cannot deal with tied event times
+
+False, the AFT model is a fully parametric likelihood model for $T$. The likelihood just multiplies the appropriate densities/survivals for each observed time $T_i$; it does not assume all times are distinct. Tied event times appear multiple times in the product. 
+
+- c) The AFT model describes how covariates accelerate or decelerate the survival time. 
+
+True
+
+- d) The AFT model describes how covariates accelerate or decelerate the hazard. 
+
+False, this is what the Cox Proportional Hazards model does. The ADT model is described as time-based, where covariates accelerate or decelerate survival time rather than the hazard. 
+
+- e) In the AFT model, a negative regression coefficient means that the corresponding covariate shortens the expected survivial time. 
+
+True
+
+# 2.) Provide a brief discussion of the AFT model. Your answer should:
+- Define the model clearly, including its mathematical form and key components.
+- Explain the main assumptions underlying the model, particularly the distribution assumption.
+- Illustrate at least one practical application where the AFT model would be appropriate. 
+- Specify the R functions commonly used to fit this model and describe the key arguments in those functions.
+
+The AFT model is an alternative to the Cox PH model that directly models survival time rather than the hazard. One representation of it is the log-time regression form: $ln(T) = \beta^TX + \sigma W$ where T is the failure time, X is the vector of covariates, $\beta$ is the vector of regression coefficients, $\sigma > 0$ is a scale parameter, and W is an error term with a specified distribution. The model can also be written in terms of the survival function as follows: $S(t|X) = S_0(exp(\theta^TX)t),\theta = -\beta$ so that covariates accelerate or decelerate time by a factor $exp(\theta^TX)$. The main assumptions underlying the model are that the distribution of the error term W (and $ln(T)$) is specified, the relationship between log-time and covariates is linear (aka $ln(T) = \beta^TX + \sigma W$), observations from different subject are independent (and censoring is non-informative), and we choose and validate the parametric distribution using cumulative hazard-based plots. One example of a practical application where the AFT model would be appropriate would be the time to leukemia remission in patients treated with a new drug (6-MP) versus a placebo as seen in class. An exponential or Weibull AFT model should be fitted with treatment as a covariate, and the coefficient is interpreted as a time-scaling (deceleration) factor for remission times. So, for example, a positive $\beta$ for the treatment group corresponds to longer remission times compared with placebo. The R functions and key arguments related to this model are: 
+
+- survreg(formula, data, dist="weibull", ...)
+- Surv(time, status) creates the survival response object
+- formula: e.g. Surv(time, status) ~ rx + age + sex + differ + nodes
+- data: the data frame (colon1 here) 
+- dist: distribution for the AFT model (weibull, exponential, etc.)
+- summary() of a survreg fit will give all the usual output a summary() call gives like the coefficients, standard errors, z-stats, p-values, sigma (estimated scale parameter), log-likelihood, and a likelihood-ratio test for the overall model. 
+
+
+# 3.) Consider the colon cancer dataset colon from the survival package. Focus on the recurrence event by creating a subset:
+
+colon1 = subset(colon, etype == 1)
+```{r}
+library(survival)
+data(colon)
+colon1 <- subset(colon, etype == 1)
+```
+
+## a) Fit an AFT model with a Weibull distribution using the dataset colon1 with time and status as the observed time and event indicator, and rx, age, sex, differ, and nodes as covariates.
+```{r}
+aft.colon <- survreg(
+  Surv(time, status) ~ rx + age + sex + differ + nodes,
+  data = colon1,
+  dist = "weibull" # which is the default
+)
+summary(aft.colon)
+```
+
+
+## b) Write down the fitted model, including the covariates and the form of the model. 
+
+Treating rx and differ as factors, then the fitted model is:
+
+$ln(T) = \hat\beta_0 + \hat\beta_{rx2}I(rx=2) + \hat\beta_{rx3}I(rx = 3) + \hat\beta_{age}age + \hat\beta_{sex}sex + \hat\beta_{d2}I(differ=2) + \hat\beta_{d3}I(differ = 3)+\hat\beta_{nodes}nodes + \hat\sigma W$
+
+where W has the standard extreme-value distribution.
+
+With the inputted values from the summary, we have:
+$ln(T) = 8.39158 + 0.11917I(rx=Lev) + 0.78746I(rx=Lev + 5FU) + 0.00445(age) + 0.21823(sex) - 0.23558(differ) - 0.12174(nodes) + \sigma W$, where $\sigma = e^{0.33573}$ or approximately 1.40.
+
+
+## c) Explain each component of the summary output of the fitted AFT model. In your explanation, describe the meaning and interpretation of each term as it appears in the output (e.g., Value and x)
+
+The survreg summary for a Weibull model is as follows:
+- Value: the MLE of the coefficient $\hat\beta$
+- Std. Error: the estimated standard error of the coefficient.
+- z: Wald z-stat, $z = \hat\beta/SE(\hat\beta)$.
+- p: the two-sided p-value for the test $H_0: \beta = 0$
+
+For the Log(scale) row:
+- Value is log($\hat\sigma$), the log of the scale parameter.
+- The p-value here tests $H_0 : log(\sigma) = 0$. In other words, its testing if $\sigma = 1$ as for a Weibull model, when this is true it corresponds to an exponential distribution. 
+
+- Distribution line: tells which AFT distribution was used
+- Loglik(model) and Loglik(intercept only): log-likelihood of the fitted model vs a model with only an intercept or no covariates.
+- Chisq and p-value at the bottom: a likelihood ratio test for the overall model 
+- n: sample size used in the fit
+
+## d) For each covariate in the fitted AFT model, present your conclusions by clearly stating the hypothesis, the testing method, the test statistic, the null distribution, the p-value, and your interpretation of the results in the context of this dataset.
+
+Hypotheses:
+- $H_0: \beta_j = 0$ (no effect on the log survival time --> time-scaling factor = 1).
+- $H_A : \beta_j \neq 0$
+
+Test statistic:
+- Wald z-stat: $z_j = \hat\beta_{j}/SE(\hat\beta_j)$
+
+Null Distribution:
+- Under $H_0$, $z_j$ is approximately $N(0,1)$ for large samples.
+
+P-value
+- Given in the p column, comaparing to $\alpha=0.05$
+
+Interpretations:
+- rxLev, z = 0.77, pval = 0.440, fail to reject $H_0$ and conclude not sufficient evidence to suggest that there is an effect on the log survival time.
+- rxLev+5FU, z = 4.60, pval=4.2e-06, reject $H_0$ and conclude there is sufficient evidence to suggest that rxLev+5FU has an effect on the log survival time.
+- age, z = 0.79, pval = 0.428, fail to reject $H_0$ and conclude not sufficient evidence to suggest that age has an effect on log survival time.
+- sex, z = 1.63, pval = 0.102, fail to reject $H_0$, insufficient evidence to suggest sex has an effect on log survival time. 
+- differ, z = -1.73, pval = 0.084, fail to reject $H_0$, insufficient evidenc to suggest differ has an effect on log survival time.
+- nodes, z = -9.16, pval = <2e-16, reject $H_0$, sufficient evidence to suggest that nodes has an effect on log survival time.
+
+## e) Assuming the AFT model with a Weibull distribution is appropriate for this data, would an AFT model with an exponential distribution also be suitable?
+
+```{r}
+aft.exp <- survreg(
+  Surv(time, status) ~ rx + age + sex + differ + nodes,
+  data = colon1,
+  dist = "exponential"
+)
+summary(aft.exp)
+```
+
+Compare to Weibull:
+- Looking at the Log(scale) row, which tests $H_0: log(\sigma) = 0$, in other words if $\sigma = 1$. Here we have a p-value of 7.7e-16, which is extremely small and most definitel below $\alpha = 0.05$. Therefore, the data suggests that $\sigma \neq 1$, thus the exponential distribution is not appropriate.
+
+
+# 4.) Consider the colon cancer dataset colon from the survival package. Focus on the recurrence event by creating a subset:
+
+colon1 = subset(colon, etype == 1)
+
+## a) Fit a Cox proportional hazards model using the dataset colon1, with time and status as the observed time and event indicator, respectively. Include rx, age, sex, differ, and nodes as covariates, as in Homework #3. Use an appropriate model selection procedure to identify the important covariates among these five variables. 
+
+```{r}
+vars <- c("time", "status", "rx", "age", "sex", "differ", "nodes")
+colon1.clean <- na.omit(colon1[, vars])
+nrow(colon1)
+nrow(colon1.clean)
+
+cox.full <- coxph(
+  Surv(time, status) ~ rx + age + sex + differ + nodes, 
+  data = colon1.clean, 
+  method = "efron"
+)
+summary(cox.full)
+```
+
+Model Selection Procedure --> Backward Elimination:
+```{r}
+cox.red1 <- update(cox.full, . ~ . - rx)
+summary(cox.red1)
+```
+```{r}
+cox.red1 <- update(cox.full, . ~ . - rx - age)
+summary(cox.red1)
+```
+```{r}
+cox.red1 <- update(cox.full, . ~ . - rx - age - sex)
+summary(cox.red1)
+```
+
+```{r}
+cox.red1 <- update(cox.full, . ~ . - rx - age - sex - differ)
+summary(cox.red1)
+```
+
+
+## b) Using the same dataset, apply a model selection procedure to explore potential interaction effects among the five covariates. 
+
+Stepwise Selection:
+```{r}
+cox.int <- step(
+  cox.full,
+  scope = ~ (rx + age + sex + differ + nodes)^2,
+  direction = "both",
+  trace = FALSE
+)
+summary(cox.int)
+```
+
+
+## c) Compare the final models obtained in parts (a) and (b) using an appropriate model selection criterion. Summarize your findings and comment on which model provides a better fit and why. 
+
+Are they nested?
+```{r}
+anova(cox.red1, cox.int)
+```
+
+Comparing AIC
+```{r}
+AIC(cox.red1, cox.int) # smaller AIC --> better trade-off between fit and complexity
+```
+
+The interaction model provides a significantly better fit to the data than the reduced model containing only nodes (not surprising) and the AIC test also favors the interaction model. Thus the interaction model (cox.int) provides a better fit than the reduced model (cox.red1).
+
+

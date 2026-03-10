@@ -1,0 +1,48 @@
+---
+title: "Midterm 175"
+author: "Taylor MacKenzie"
+date: "2025-11-06"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(survival)
+library(dplyr)
+
+data(lung)
+
+# create event indicator: 1 = event (death), 0 = censored 
+# create sex as a factor
+# select 3 relevant variables: time, event, sex
+
+df = filter(lung) %>%
+  mutate(event = as.integer(lung$status == 2),
+         sex = factor(sex, levels = c(1,2), labels = c("male", "female"))) %>%
+  select(time, event, sex)
+
+# inspect structure
+str(df)
+
+# Fit Kaplan-Meier curves by sex
+fit1 = survfit(Surv(time, event) ~ sex, conf.type = "log-log", data = df)
+
+# Print a concise summary 
+print(fit1)
+
+# Show survival estimates at particular times (100, 300 days)
+summary(fit1, times = c(100, 300))
+
+# Plot the KM curves 
+plot(fit1, col = c("blue", "red"), lty = 1:2, conf.int = T, xlab = "Time (days)", ylab = "Survival Probability",
+     main = "Kaplan-Meier by sex")
+legend("topright", legend = levels(df$sex), col = c("blue", "red"), lty = 1:2)
+
+# Log-Rank test
+lrtest = survdiff(Surv(time, event) ~ sex, data = df)
+print(lrtest)
+```
+

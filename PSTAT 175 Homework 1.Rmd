@@ -1,0 +1,305 @@
+---
+title: "PSTAT 175 Homework 1"
+author: "Taylor MacKenzie"
+date: "2025-10-14"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+library(knitr)
+# set global chunk options: images will be 7x5 inches
+knitr::opts_chunk$set(fig.width=7, fig.height=5)
+options(digits = 4)
+
+
+## indents are for indenting r code as formatted text
+## They may need to be adjusted depending on your OS
+# if your output looks odd, increase or decrease indent
+indent1 = '    '
+indent2 = '        '
+indent3 = '            '
+```
+
+# 1. Answer the following True or False Questions.
+
+## a) In survival analysis, the term "event" always refers to death. 
+- False, the term "event" can refer to death, but it can also refer to the occurrence of any event that is a primary endpoint of interest. (e.g. death, injury, onset of illness, recovery from illness, etc.)
+
+## b) Right censoring occurs when the event of interest has not happened by the end of the study period. 
+- True, right censoring occurs when the event of interest did not occur before the end of the study. In the case of right censoring, the exact value of the observation is not known, but we know that it is equal to or greater than C (censoring time). 
+
+## c) Censoring reduces the effective amount of information in survival data.
+- True, censoring reduces the effective amount of information in survival data as it decreases the number of observed events, leading to imprecise event times, wider confidence intervals, and biased results. 
+
+## d) Survival time must always be observed exactly to be useful in analysis.
+- False, survival time does not always need to be observed exactly to be useful in analysis as the whole point of survival analysis is to handle data where survival times are incomplete or unknown (censoring/censored data).
+
+## e) The survival function S(t) is defined as the probability of surviving beyond time t. 
+- True, S(t) gives the probability of surviving beyond time t: $S(t) = P(T > t) = 1 - F(t)$
+
+## f) The cumulative distribution function (CDF) of survival time is related to the survival function by F(t) = 1 - S(t).
+- True, the CDF of survival time is related to the survival function by the equation $F(t) = 1 - S(t)$, which is equivalent to $S(t) = 1 - F(t)$. The probability of an event occurring by time t (F(t)) plus the probability of an event not occurring by time t (S(t)) equals 1.
+
+## g) The survival function S(t) is always non-decreasing as time increases.
+- False, the survival function S(t) is not always non-decreasing but it is always non-increasing, which means it can only decrease or stay constant as time (t) increases. 
+
+## h) The hazard function h(t) gives the probability of failure at exactly time t. 
+- False, the hazard function does not give the probability of failure at exactly time t, but a rate of failure at time t. It can be interpreted as the conditional failure rate at time t, given survival until time t. 
+
+## i) A hazard rate of 0.2 per month is equivalent to 2.4 per year.
+- True, a hazard rate of 0.2 per month is equivalent to 2.4 per year.
+
+## j) Certain assumptions must be made for censoring times for standard survival analysis methods to be valid. 
+- True, for standard survival analysis methods to be valid, certain conditions on the censoring mechanism are required. We assume non-informative censoring: an individual censored at time C should be representative of all subjects who have survived up to time C. 
+
+# 2) Plot the density, survival, and hazard functions for the exponential and Weibull distributions using several choices of parameters. Generate 1,000 random samples from each distribution and compare the histograms of the simulated data with the corresponding true density functions. 
+```{r}
+library(survival)
+library(ggplot2)
+library(KMsurv)
+library(tidyverse)
+library(dplyr)
+set.seed(12345)
+```
+
+## Density, Survival, and Hazard Functions
+```{r}
+# Parameters
+lambda_exp <- c(0.5, 1, 2) # vector of different rate parameters (lambda) for the exponential distribution
+
+param_weibull <- list(
+  c(shape = 0.5, scale = 1),
+  c(shape = 1, scale = 1),
+  c(shape = 2, scale = 1)
+) # creates a list of parameter combinations for the Weibull distribution, Shape = k (controls curve shape/hazard behavior), Scale = lambda (stretches or compresses (tightens) the distribution horizontally)
+
+x <- seq(0, 5, length.out = 300) 
+# sequence of 300 evenly spaced numbers from 0 to 5. (x-axis) 
+```
+
+### Plots for Exponential
+```{r}
+# Plots for Exponential 
+exp_df <- expand.grid(x = x, lambda = lambda_exp) # expand.grid() creates all combinations of the vectors x and lambda. 
+exp_df <- exp_df %>%
+  mutate( # mutate() adds new columns 
+    density = dexp(x, rate = lambda), # true PDF using dexp() function using the PDF formula 
+    survival = pexp(x, rate = lambda, lower.tail = FALSE), # true survival function, using pexp() with lower tail being false
+    hazard = lambda # hazard rate (constant = lambda for exponential) 
+  )
+
+ggplot(exp_df, aes(x)) +
+  geom_line(aes(y = density, color = factor(lambda))) + 
+  labs(title = "Density for Exponential", color = "Lambda")
+
+ggplot(exp_df, aes(x)) + 
+  geom_line(aes(y=survival, color = factor(lambda))) + 
+  labs(title = "Survival Function for Exponential", color = "Lambda")
+
+ggplot(exp_df, aes(x)) + 
+  geom_line(aes(y = hazard, color = factor(lambda))) + 
+  labs(title = "Hazard Function for Exponential", color = "Lambda")
+```
+
+### Plots for Weibull
+```{r}
+# Plots for Weibull 
+w_df <- do.call(rbind, lapply(param_weibull, function(pars) { # lapply() loops through each element of the param_weibull list (each set of parameters); function(pars) defines what to do for each parameter set. do.call(rbind, ...) stacks all those data frames together into one big table 
+  data.frame(
+    x = x, # sequence created earlier 
+    shape = pars["shape"], # shape parameter for that iteration
+    scale = pars["scale"], # scale parameter for that iteration
+    density = dweibull(x, shape = pars["shape"], scale = pars["scale"]), # calculates Weibull PDF using dweibull()
+    survival = pweibull(x, shape = pars["shape"], scale = pars["scale"], lower.tail = FALSE), # computes survival function, using pweibull() 
+    hazard = (pars["shape"]/pars["scale"]) * (x/pars["scale"])^(pars["shape"] - 1)
+  ) # computes hazard function using the Weibull formula 
+})) # pars represents one element of the list or the current parameter in the loop
+
+ggplot(w_df, aes(x)) +
+  geom_line(aes(y = density, color = factor(shape))) + 
+  labs(title = "Density for Weibull", color = "Shape")
+
+ggplot(w_df, aes(x)) + 
+  geom_line(aes(y=survival, color = factor(shape))) + 
+  labs(title = "Survival Function for Weibull", color = "Shape")
+
+ggplot(w_df, aes(x)) + 
+  geom_line(aes(y = hazard, color = factor(shape))) + 
+  labs(title = "Hazard Function for Weibull", color = "Shape")
+```
+
+## Generating 1,000 random samples from each and comparing histograms with corresponding true density functions.
+```{r}
+# Exponential 
+lambda <- 1 
+exp_sam <- rexp(1000, rate = lambda) # generates 1,000 random samples from Exponential(1) using rexp() which generates random numbers from a distribution
+hist(exp_sam, 
+     breaks = 30, # 30 bars in histogram
+     freq = FALSE,
+     col = "blue",
+     border = "black",
+     main = "Exponential(1): Simulated vs True Density",
+     xlab = "x")
+# Adding the true density curve:
+curve(dexp(x, rate = lambda), 
+      from = 0, to = max(exp_sam),
+      col = "purple", lwd = 2, add = TRUE) # adding to the histogram
+
+# Weibull
+shape <- 1.5
+scale <- 1 
+w_sam <- rweibull(1000, shape = shape, scale = scale)
+
+hist(w_sam, 
+     breaks = 30, 
+     freq = FALSE, 
+     col = "red",
+     border = "black",
+     main = "Weibull(1.5, 1): Simulated vs True Density",
+     xlab = "x")
+curve(dweibull(x, shape = 1.5, scale = 1),
+      from = 0, to = max(w_sam),
+      col = "blue", lwd = 2, add = TRUE)
+```
+
+As seen with the Exponential distribution, the hazard rate is constant while the hazard for the Weibull depends on the shape parameter. When $k<1$, hazard decreases, when $k=1$ it has a constant hazard like the exponential and when $k>1$ the hazard increases. 
+
+When it comes to the simulated data, we can see that it behaves in the way that should be expected as both histograms follow their corresponding curve only with minor differences due to the randomness of the simulated data. 
+
+# 3) Conduct a simple simulation study.
+
+## a) Generate n (e.g. 100) random samples from either an exponential or Weibull distribution.
+```{r}
+sim_exp <- function(n, rate = 0.1 ) {
+  # n: number of observations to simulate
+  # rate: rate parameter of exponential distribution (average number of 
+  # events per unit time)
+  
+  simulated_outcomes <- rexp(n, rate=0.1)
+  
+  return(simulated_outcomes)
+}
+```
+
+## b) Apply Type I and Type II censoring to create censored observations.
+```{r}
+set.seed(123)
+# Type I censoring is when the exact value of T of an observation is not known, biut it is known that T is equal to or greater than some censoring time C (right-censorship)
+sim_typeI <- function(n, rate = 0.1, C = 10) {
+T <- sim_exp(n, rate) #survival time simulation
+time <- pmin(T, C) # observed time within study (cannot be greater than C)
+status <- as.numeric(T <= C) # 1=event, 0=censored
+data.frame(time, status, T, censor_type = "Type I")
+}
+
+
+
+# Type II censoring is when the number of failures reaches a pre-specified value k.
+sim_typeII <- function(n, rate = 0.1, k = 70) {
+T <- sim_exp(n, rate)
+orderT <- sort(T) # sort observations times by survival time
+cutoff <- orderT[k] # study stops at k-th event
+time <- pmin(T, cutoff) # determine observed time with censorship
+status <- as.numeric(T <= cutoff) #boolean for if observation is censored
+data.frame(time, status, T, censor_type = "Type II")
+}
+n <- 100 # number of observations
+rate <- 0.1 # rate parameter
+simt1 <- sim_typeI(n, rate, C = 10) # Type I censorship simulation
+simt2 <- sim_typeII(n, rate, k = 70) # Type II censorship simulation
+sim <- rbind(simt1, simt2) # combine data
+```
+
+## c) Construct plots and discuss the effects of censoring on the observed data.
+```{r}
+plot(simt1$T, simt1$time, xlab = "True Survival Time", ylab = "Observed Time")
+
+ggplot(sim, aes(x = factor(status, labels = c("Censored", "Event")),
+                y = time, fill = factor(status))) +
+  geom_boxplot(alpha = 0.6) + 
+  facet_wrap(~ censor_type) +
+  labs(x = "Status", y = "Observed Time",
+       title = "Observed Times: Censored vs. Event",
+       fill = "Status") + 
+  theme_minimal()
+
+ggplot(sim, aes(x = time, fill = factor(status))) + 
+  geom_histogram(alpha = 0.6, position = "identity", bins = 20) + 
+  facet_wrap(~ censor_type) + 
+  labs(x = "Observed Time", y = "Count", 
+       title = "Histogram of Observed Times",
+       fill = "Status") +
+  theme_minimal() 
+```
+Censored times spike at cutoff, while event times follow the exponential distribution, similar to what we saw in lab week 2. 
+
+## d) Compute the mean and median based on the observed times and compare them with the true mean and median of the underlying distribution
+```{r}
+
+n <- 100 
+rate <- 0.1
+true_mean <- 1 / rate # mean for an exponential distribution
+true_median <- log(2)/rate # median for an exponential distribution
+nsim <- 100
+
+estimate_means <- function(sim) {
+  #Naive mean 
+  naive <- mean(sim$time)
+  
+  #Kaplan-Meier restricted mean & median
+  km <- survfit(Surv(time, status) ~ 1, data = sim)
+  km_mean <- summary(km)$table["rmean"]
+  
+  km_median <- summary(km)$table["median"]
+  
+  return(c(naive = naive, km = km_mean, km = km_median))
+  
+ 
+}
+```
+
+
+## e) Repeat the above process multiple times (e.g., 100 simulations) and illustrate the biases in the estimates of the mean and median when using the observed (censored) data. 
+```{r}
+set.seed(5432)
+#storage for means
+res_typeI <- matrix(NA, nsim, 3)
+res_typeII <- matrix(NA, nsim, 3)
+colnames(res_typeI) <- c("Naive", "KM_Mean", "KM_Median")
+colnames(res_typeII) <- c("Naive", "KM_Mean", "KM_Median")
+#loop
+for (i in 1:nsim) {
+  simt1 <- sim_typeI(n, rate, C = 10)
+  simt2 <- sim_typeII(n, rate, k = 70)
+  res_typeI[i, ] <- estimate_means(simt1)
+  res_typeII[i, ] <- estimate_means(simt2)
+}
+
+#Calculating Bias in Means
+#Average estimates
+mean_est_I <- colMeans(res_typeI)
+mean_est_II <- colMeans(res_typeII)
+# Bias calculation
+bias_I <- mean_est_I - true_mean
+bias_II <- mean_est_II - true_mean
+# Results
+cat("True mean survival time:", true_mean, "\n\n")
+cat("True median survival time:", true_median, "\n\n")
+
+cat("Type I censoring (C=10):\n")
+
+print(rbind(Mean_Estimates = mean_est_I, Bias = bias_I))
+
+cat("\nType II censoring (70 events):\n")
+
+print(rbind(Mean_Estimates = mean_est_II, Bias = bias_II))
+
+# Testing if observations are identical
+100 * (sum(res_typeI[,1] == res_typeI[,2]) / nrow(res_typeI))
+```
+Both the Naive and KM means are the same, lower than the true mean of 10. This suggests that there is a large amount of right-censoring (event times were censored before reaching the true mean duration, e.g. did not occur before the end of the study). The KM median for Type I is slightly higher than the true median (6.939 compared to 6.931) which occurs when the censoring cutoff is near the median so the KM curve will stretch longer since fewer early events occur. For Type II, the KM median is slightly lower than the true median with 6.869 vs. 6.931. This is good as Type II censoring stops after a fixed number of failures which helps to preserve the central part of the distribution better than that of Type I. 
+
+
+
+
+

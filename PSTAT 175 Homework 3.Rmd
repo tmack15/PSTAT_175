@@ -1,0 +1,133 @@
+---
+title: "PSTAT 175 Homework 3"
+author: "Taylor MacKenzie"
+date: "2025-11-17"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# 1.) For each of the following statements, indicate True or False and give a concise explanation to justify your response.
+
+## a) In a proportional hazards model, the hazard ratio between two subjects is assumed to change over time. 
+
+- False, in a proportional hazards model, the hazard ratio between two individuals is assumed to be constant over time, concurrent with the proportional hazards assumption. 
+
+## b) In the Cox model, the baseline hazard function can vary freely with time. 
+
+- True, the Cox Proportional Hazards model is: $h(t|X) = h_0(t)exp(\beta^T X)$, where $h_0(t)$ is the baseline hazard, unspecified and allowed to vary with time with only the term $exp(\beta^T X)$ being parametrically modeled. 
+
+## c) A hazard ratio of 2 between the treatment and control groups means that the treatment group experiences events at half the rate of the control group at any given time.
+
+- False, a hazard ratio of 2 means the hazard in the treatment group is twice that in the control group and not half. 
+
+## d) Censored observed times are discarded from the estimation of the Cox model.
+
+- False, censored observations are not discarded and they contribute to the risk sets up to their censoring time in the partial likelihood. 
+
+## e) Tied observed times are discarded from the estimation of the Cox model. 
+
+- False, tied times are handled explicitly by tie methods such as "efron", the default in coxph, or "exact", not discarded. 
+
+## f) Tied event times never occur in theory if the survival time is a continuous random variable. 
+
+- True, in theory but not in practice, if the survival times are generated from a continuous distribution, the probability that two independent individuals have exactly the same event time is 0, so the ties have probability 0 in theory.
+
+# 2.) Provide a brief discussion of the Cox proportional hazards model. Your answer should:
+
+- Define the model clearly, including its mathematical form and key components.
+- Explain the main assumptions underlying the model, particularly the proportional hazards assumption.
+- Illustrate at least one practical application where the Cox model would be appropriate.
+- Specify the R functions commonly used to fit this model and describe the key arguments in those functions.
+
+The Cox proportional hazards model is a semi-parametric regression model for survival data: $h(t|X) = h_0(t)exp(\beta^T X)$, where $h(t|X)$ is hazard at time t for a subject with covariates X, $h_0(t)$ being the baseline hazard function, $\beta$ being a vector of regression coefficients, and $exp(\beta^T X)$ being the relative risk (hazard ratio) associated with covariates X. The exponential form ensures $h(t|X) \geq 0$ and allows easy interpretation via hazard ratios. The main assumptions are the proportional hazards assumption in which the hazard ratio between any two individuals with covariates $X_1$ and $X_2$ is $(h(t|X_1))/(h(t|X_2)) = exp(\beta^T(X_1 - X_2))$ which is constant in time t. It does not depend on t. The next assumption is that censoring times are assumed to be independent of the event process, conditional on covariates. The effect of covariates on the log-hazard is linear in $\beta^T X$, and finally ordinary Cox models treat covariates as time-indpendent. A practical application where the Cox proportional hazards model would be appropriate would be a cancer survival study to evaluate whether treatment arm, age, sex, and tumor characteristics are associated with time to recurrence or death in colorectal or breast cancer. The R functions for the Cox proportional hazards model are Surv() from the survival package that creates the response object, coxph() which fits the Cox PH model via partial likelihood. tt() is for time-dependent effects and ties is the method for handling tied event times with "efron" being default. Summary() gives the detailed model output and cox.zph() tests the proportional hazard assumption
+
+# 3.) Using the breast cancer dataset btrial (as in Homework #2), fit a Cox proportional haz-
+ards model to compare the hazard rates between the immunoperoxidase-positive and immunoperoxidase-
+negative groups. Present your conclusions by clearly stating the hypothesis, the testing method,
+the test statistic, the null distribution, the p-value, and your interpretation of the results in the
+context of this dataset. Compare your results and conclusions to those obtained in Homework #2.
+
+```{r}
+library(KMsurv)
+library(survival)
+data(btrial)
+
+# Event indicator: death == 1
+fitbtrial <- coxph(Surv(time, death == 1) ~ im, data = btrial)
+summary(fitbtrial)
+```
+Null Hypothesis:
+
+- $H_0: \beta_{im} = 0$ (hazard ratio = 1; no difference between the groups).
+
+Alternative Hypothesis:
+
+- $H_1: \beta_{im} \neq 0$ (hazard ratio $\neq$ 1, the groups differ)
+
+In summary(fitbtrial),, we get a row for im with the following information:
+
+- coef: $\hat\beta_{im}$ (log-hazard ratio)
+- se(coef): standard error
+- z = $\hat\beta_{\text{im}} / \mathrm{se}(\hat\beta_{\text{im}}))$
+- Pr(>|z|): p-value for testing $H_0: \beta_{im} = 0$
+
+Testing method: Wald test for $\beta_{im}$
+The test statistic is z with the null distribution approximately  z ~ N(0,1) under $H_0$. the log-rank test in HW2 was chi-squared = 5.494 on 1 df, p = 0.0191. The Cox score test (log-rank) and the Wald test are asymptotically equivalent, so therefore we get z = 5.08 and a p-value of 0.02. Thus, there is statistically significant evidence that hazard of death differs between the immunoperoxidase-positive and immunoperoxidase-negative groups. We reject the null hypothesis $H_0$ at $\alpha=0.05$. The Cox Proportional Hazards model leads to the same conclusion as we got in HW 2, that the immunoperoxidase status is significantly associated with survival. Both the p-value and the test statistic are very similar and reflect the same conclusion. 
+
+
+# 4.) Consider the colon cancer dataset colon from the survival package. Focus on the recur-
+rence event by creating a subset:
+colon1 = subset(colon, etype == 1)
+
+## (a) Fit a Cox proportional hazard model using the dataset colon1 with time and status as the
+observed time and event indicator, and rx, age, sex, differ, and nodes as covariates.
+
+```{r}
+data(colon)
+colon1 = subset(colon, etype == 1) 
+fitcolon <- coxph(Surv(time, status) ~ rx + age + sex + differ + nodes, data=colon1)
+summary(fitcolon)
+```
+
+
+## (b) Write down the fitted model, including the covariates and the form of the model.
+
+The fitted model: $h(t|rx,age,sex,differ,nodes) = h_0(t)exp(\beta_{rx} * rx + \beta_{age} * age + \beta_{sex} * sex + \beta_{differ} * differ + \beta_{nodes} * nodes)$
+
+## (c) Explain each component of the summary output of a fitted Cox proportional hazards model,
+excluding the “Concordance” component. In your explanation, describe the meaning and
+interpretation of each term as it appears in the output (e.g., coef, exp(coef), and z).
+
+- coef is the estimated log-hazard ratio for covariate k. Positive = higher hazard (worse prognosis) as the covariate increases while Negative = lower hazard (better prognosis)
+
+- exp(coef) is the hazard ratio, 1 is the increased hazard per unit increase. < 1 is the decreased hazard. 
+
+- se(coef) is the standard error of $\hat\beta_{k}$
+
+- z is the Wald test statistic for $H_0: \beta = 0$
+
+- Pr(>|z|) is the two-sided p-value for the Wald test. 
+
+The second block: (exp(coef)) again with the addition of:
+
+- exp(-coef) is the reciprocal hazard ratio, corresponding to a one-unit decrease in the covariate. 
+
+- lower .95, upper .95 is the 95% confidence interval for the hazard ratio: $exp(\hat\beta_{k} + or- 1.96se(\hat\beta_k))$
+
+At the very bottom we have the likelihood ratio test, the Wald test and the Score (logrank) test which showcases all the test statistics and p-values based on the test used. 
+
+## (d) For each covariate in the fitted Cox proportional hazards model, present your conclusions by
+clearly stating the hypothesis, the testing method, the test statistic, the null distribution, the
+p-value, and your interpretation of the results in the context of this dataset.
+
+$H_0: \beta_{k} = 0$ (no association with hazard)
+$H_A: \beta_{k} \neq 0$ (covariate affects hazard)
+
+Likelihood ratio test = 89.92  on 6 df,   p=<2e-16
+Wald test            = 116.2  on 6 df,   p=<2e-16
+Score (logrank) test = 116.4  on 6 df,   p=<2e-16
+
+With all three p-values and test statistics listed above for all of the tests, there is significant evidence to suggest that the covariates affects hazard and therefore we reject the null hypothesis $H_0:$ no association with hazard. 
